@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carnival Word Builder</title>
+    <style>
+        /* --- THEME: Midnight Carnival Neon --- */
+        :root {
+            --bg-color: #1a0b2e;
+            --panel-bg: #2c0e58;
+            --gold: #ffd700;
+            --teal: #00ced1;
+            --pink: #ff007f;
+            --text-color: #ffffff;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; touch-action: none; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* --- HUD --- */
+        .header {
+            width: 100%;
+            padding: 15px;
+            text-align: center;
+            background: rgba(0,0,0,0.4);
+            border-bottom: 2px solid var(--teal);
+        }
+        
+        .progress-dots {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 5px;
+        }
+        
+        .dot {
+            width: 12px;
+            height: 12px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+        }
+        .dot.active { background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+        .dot.done { background: var(--teal); }
+
+        /* --- GAME AREA --- */
+        .game-board {
+            flex-grow: 1;
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            gap: 30px;
+        }
+
+        /* Image Display */
+        .image-container {
+            font-size: 80px;
+            filter: drop-shadow(0 0 20px rgba(255, 0, 127, 0.5));
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        /* Drop Zones (Empty Slots) */
+        .slots-container {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .slot {
+            width: 60px;
+            height: 60px;
+            border: 2px dashed rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0,0,0,0.2);
+            transition: all 0.2s;
+        }
+
+        .slot.hovered {
+            border-color: var(--gold);
+            background: rgba(255, 215, 0, 0.1);
+            transform: scale(1.1);
+        }
+
+        /* Draggable Letters */
+        .letters-pool {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            min-height: 80px; /* Reserve space */
+        }
+
+        .letter-tile {
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, #00ced1, #008b8b);
+            border: 2px solid #fff;
+            border-radius: 12px;
+            color: white;
+            font-size: 32px;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: grab;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            /* Important for custom drag */
+            position: relative; 
+            z-index: 10;
+        }
+
+        .letter-tile:active { cursor: grabbing; transform: scale(1.1); }
+        
+        .letter-tile.placed {
+            background: var(--pink); /* Color change when placed */
+            box-shadow: 0 0 15px var(--pink);
+        }
+
+        /* --- SCREENS --- */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(26, 11, 46, 0.98);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 30px;
+            z-index: 100;
+        }
+        .hidden { display: none !important; }
+
+        h1 { color: var(--gold); font-size: 2.2em; margin-bottom: 20px; text-shadow: 0 0 10px var(--gold); }
+        p { font-size: 1.3em; margin-bottom: 30px; color: #ddd; }
+        
+        .btn {
+            padding: 12px 40px;
+            font-size: 1.2em;
+            background: var(--gold);
+            color: #2c0e58;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+        }
+        .btn:hover { transform: scale(1.05); }
+
+    </style>
+</head>
+<body>
+
+    <!-- HUD -->
+    <div class="header">
+        <div style="color: var(--teal); font-weight: bold; margin-bottom: 5px;">CARNIVAL WORD BUILDER</div>
+        <div class="progress-dots" id="progress-dots">
+            <!-- Dots generated by JS -->
+        </div>
+    </div>
+
+    <!-- GAME BOARD -->
+    <div class="game-board">
+        <div class="image-container" id="target-emoji">🎭</div>
+        
+        <!-- Drop Zones -->
+        <div class="slots-container" id="slots-area"></div>
+        
+        <!-- Draggables -->
+        <div class="letters-pool" id="pool-area"></div>
+    </div>
+
+    <!-- INTRO SCREEN -->
+    <div id="intro-screen" class="screen">
+        <h1>Fix the Signs!</h1>
+        <p>The Carnival signs are broken.<br>Put the letters in the correct order!</p>
+        <button class="btn" onclick="startGame()">Start Building</button>
+    </div>
+
+    <!-- WIN SCREEN -->
+    <div id="win-screen" class="screen hidden">
+        <h1>Excellent! 🎉</h1>
+        <p>All words are correct.<br>YazykoZayka is happy!</p>
+        <p style="font-size:0.8em; opacity: 0.7;">(Task Complete)</p>
+    </div>
+
+    <script>
+        /* --- LEVELS DATA --- */
+        const levels = [
+            { word: "MASK",   emoji: "🎭" },
+            { word: "DRUM",   emoji: "🥁" },
+            { word: "SAMBA",  emoji: "💃" },
+            { word: "MUSIC",  emoji: "🎵" },
+            { word: "BRAZIL", emoji: "🇧🇷" }
+        ];
+
+        /* --- STATE --- */
+        let currentLevelIdx = 0;
+        let placedLetters = {}; // Map: slotIndex -> letterElement
+
+        /* --- DOM ELEMENTS --- */
+        const elEmoji = document.getElementById('target-emoji');
+        const elSlots = document.getElementById('slots-area');
+        const elPool = document.getElementById('pool-area');
+        const elDots = document.getElementById('progress-dots');
+        const screens = {
+            intro: document.getElementById('intro-screen'),
+            win: document.getElementById('win-screen')
+        };
+
+        /* --- INIT --- */
+        function startGame() {
+            screens.intro.classList.add('hidden');
+            currentLevelIdx = 0;
+            renderDots();
+            loadLevel();
+        }
+
+        function renderDots() {
+            elDots.innerHTML = '';
+            levels.forEach((_, idx) => {
+                const dot = document.createElement('div');
+                dot.classList.add('dot');
+                if (idx === currentLevelIdx) dot.classList.add('active');
+                elDots.appendChild(dot);
+            });
+        }
+
+        function updateDots() {
+            const dots = document.querySelectorAll('.dot');
+            dots.forEach((dot, idx) => {
+                dot.classList.remove('active', 'done');
+                if (idx < currentLevelIdx) dot.classList.add('done');
+                if (idx === currentLevelIdx) dot.classList.add('active');
+            });
+        }
+
+        /* --- LOAD LEVEL --- */
+        function loadLevel() {
+            const level = levels[currentLevelIdx];
+            
+            // 1. Set Emoji
+            elEmoji.innerText = level.emoji;
+
+            // 2. Create Slots
+            elSlots.innerHTML = '';
+            placedLetters = {};
+            for (let i = 0; i < level.word.length; i++) {
+                const slot = document.createElement('div');
+                slot.classList.add('slot');
+                slot.dataset.index = i;
+                elSlots.appendChild(slot);
+            }
+
+            // 3. Create Scrambled Letters
+            elPool.innerHTML = '';
+            const letters = level.word.split('').map((char, id) => ({ char, id }));
+            shuffleArray(letters);
+
+            letters.forEach(item => {
+                const tile = document.createElement('div');
+                tile.classList.add('letter-tile');
+                tile.innerText = item.char;
+                tile.dataset.char = item.char;
+                // Add Pointer Events Logic
+                makeDraggable(tile);
+                elPool.appendChild(tile);
+            });
+        }
+
+        /* --- DRAG & DROP LOGIC (Pointer Events) --- */
+        // This ensures it works on Mobile (Touch) and Desktop (Mouse) identically
+        let draggedEl = null;
+        let startX, startY, initialLeft, initialTop;
+        let clone = null; // We drag a visual clone or transform the element
+
+        function makeDraggable(el) {
+            el.addEventListener('pointerdown', onPointerDown);
+        }
+
+        function onPointerDown(e) {
+            e.preventDefault(); // Prevent scrolling
+            draggedEl = e.target;
+            
+            // Record initial position relative to viewport
+            const rect = draggedEl.getBoundingClientRect();
+            startX = e.clientX;
+            startY = e.clientY;
+
+            // To make dragging smooth, we set position fixed or absolute during drag
+            // A simple way is to use transform: translate
+            draggedEl.style.position = 'fixed';
+            draggedEl.style.left = rect.left + 'px';
+            draggedEl.style.top = rect.top + 'px';
+            draggedEl.style.zIndex = 1000;
+            draggedEl.style.width = rect.width + 'px'; // Fix size
+            
+            // Add listeners for move and up
+            document.addEventListener('pointermove', onPointerMove);
+            document.addEventListener('pointerup', onPointerUp);
+        }
+
+        function onPointerMove(e) {
+            if (!draggedEl) return;
+            e.preventDefault();
+            
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+
+            draggedEl.style.transform = `translate(${dx}px, ${dy}px)`;
+        }
+
+        function onPointerUp(e) {
+            if (!draggedEl) return;
+
+            // 1. Find where we dropped it
+            // Hide element momentarily to find what's underneath
+            draggedEl.style.visibility = 'hidden';
+            const elemBelow = document.elementFromPoint(e.clientX, e.clientY);
+            draggedEl.style.visibility = 'visible';
+
+            // 2. Check if it's a slot
+            const slot = elemBelow ? elemBelow.closest('.slot') : null;
+
+            // 3. Logic
+            if (slot && !slot.hasChildNodes()) {
+                // Drop into slot
+                snapToSlot(draggedEl, slot);
+            } else {
+                // Return to pool
+                returnToPool(draggedEl);
+            }
+
+            // Cleanup
+            draggedEl.style.transform = '';
+            draggedEl.style.zIndex = '';
+            draggedEl = null;
+            document.removeEventListener('pointermove', onPointerMove);
+            document.removeEventListener('pointerup', onPointerUp);
+        }
+
+        function snapToSlot(tile, slot) {
+            // Remove styles used for dragging
+            tile.style.position = 'static';
+            tile.style.left = '';
+            tile.style.top = '';
+            tile.classList.add('placed');
+            
+            // Move into slot DOM
+            slot.appendChild(tile);
+            
+            // Play sound effect (optional visual pop)
+            tile.animate([
+                { transform: 'scale(1)' },
+                { transform: 'scale(1.2)' },
+                { transform: 'scale(1)' }
+            ], { duration: 200 });
+
+            checkWord();
+        }
+
+        function returnToPool(tile) {
+            tile.style.position = 'static';
+            tile.style.left = '';
+            tile.style.top = '';
+            tile.classList.remove('placed');
+            elPool.appendChild(tile);
+        }
+
+        /* --- CHECK WIN --- */
+        function checkWord() {
+            const currentLevel = levels[currentLevelIdx];
+            const slots = document.querySelectorAll('.slot');
+            let builtWord = '';
+            let allFilled = true;
+
+            slots.forEach(slot => {
+                if (slot.children.length > 0) {
+                    builtWord += slot.children[0].dataset.char;
+                } else {
+                    allFilled = false;
+                }
+            });
+
+            if (allFilled) {
+                if (builtWord === currentLevel.word) {
+                    // Correct!
+                    setTimeout(() => {
+                        nextLevel();
+                    }, 500);
+                } else {
+                    // Wrong
+                    slots.forEach(slot => {
+                        slot.animate([
+                            { transform: 'translateX(0)' },
+                            { transform: 'translateX(-5px)' },
+                            { transform: 'translateX(5px)' },
+                            { transform: 'translateX(0)' }
+                        ], { duration: 300 });
+                    });
+                }
+            }
+        }
+
+        function nextLevel() {
+            currentLevelIdx++;
+            updateDots();
+
+            if (currentLevelIdx >= levels.length) {
+                // GAME OVER - WIN
+                screens.win.classList.remove('hidden');
+                if (window.parent) {
+                    // Using MASK_SUCCESS key to keep compatibility with your main file
+                    window.parent.postMessage('MASK_SUCCESS', '*');
+                }
+            } else {
+                loadLevel();
+            }
+        }
+
+        /* --- UTILS --- */
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+    </script>
+</body>
+</html>

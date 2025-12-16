@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Christmas Memory Game</title>
+    <style>
+        /* --- Основные стили --- */
+        @import url('https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Open+Sans:wght@600&display=swap');
+
+        body {
+            margin: 0; padding: 0;
+            background-color: #B3E5FC;
+            background-image: radial-gradient(#ffffff 20%, transparent 20%), radial-gradient(#ffffff 20%, transparent 20%);
+            background-size: 50px 50px;
+            background-position: 0 0, 25px 25px;
+            font-family: 'Open Sans', sans-serif;
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            font-family: 'Mountains of Christmas', cursive;
+            color: #D32F2F; font-size: 3rem; margin: 20px 0 10px;
+            text-shadow: 2px 2px 0px #fff; text-align: center;
+        }
+        p { color: #006064; font-size: 1.2rem; margin-bottom: 20px; }
+
+        .game-board {
+            display: flex; flex-wrap: wrap; justify-content: center;
+            gap: 15px; max-width: 800px; padding: 20px;
+        }
+
+        /* --- Карточка --- */
+        .card {
+            width: 100px; height: 100px; position: relative; cursor: pointer;
+            perspective: 1000px;
+        }
+        .card-inner {
+            width: 100%; height: 100%; position: relative;
+            transition: transform 0.6s; transform-style: preserve-3d;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2); border-radius: 10px;
+        }
+        .card.flipped .card-inner { transform: rotateY(180deg); }
+        .card.matched .card-inner {
+            transform: rotateY(180deg);
+            box-shadow: 0 0 15px #388E3C; /* Зеленое свечение */
+        }
+        .card-front, .card-back {
+            position: absolute; width: 100%; height: 100%;
+            -webkit-backface-visibility: hidden; backface-visibility: hidden;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 10px; border: 2px solid #fff; box-sizing: border-box; user-select: none;
+        }
+        .card-front { background-color: #D32F2F; color: white; font-size: 2.5rem; }
+        .card-back {
+            background-color: white; color: #333; transform: rotateY(180deg);
+            text-align: center; padding: 5px; font-weight: bold;
+        }
+        .card-content-img { font-size: 3rem; }
+        .card-content-text { font-size: 1rem; color: #D32F2F; }
+
+        /* --- Модальное окно (без кнопок) --- */
+        .modal {
+            display: none; position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.7);
+            justify-content: center; align-items: center; z-index: 100;
+        }
+        .modal-content {
+            background-color: white; padding: 40px; border-radius: 15px;
+            text-align: center; border: 5px solid #D32F2F;
+            animation: popIn 0.5s ease;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            80% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Christmas Memory</h1>
+    <p>Find the pairs: Picture + Word</p>
+
+    <div class="game-board" id="board"></div>
+
+    <!-- Победное окно (Просто текст, исчезнет само) -->
+    <div class="modal" id="winModal">
+        <div class="modal-content">
+            <h2>Good Job!</h2>
+            <p>You found all the pairs!</p>
+            <p style="font-size: 0.9rem; color: #666;">Closing...</p>
+        </div>
+    </div>
+
+<script>
+    const cardData = [
+        { name: 'tree', type: 'img', val: '🎄' }, { name: 'tree', type: 'text', val: 'Tree' },
+        { name: 'snowman', type: 'img', val: '⛄' }, { name: 'snowman', type: 'text', val: 'Snowman' },
+        { name: 'present', type: 'img', val: '🎁' }, { name: 'present', type: 'text', val: 'Present' },
+        { name: 'snowflake', type: 'img', val: '❄️' }, { name: 'snowflake', type: 'text', val: 'Snowflake' },
+        { name: 'elf', type: 'img', val: '🧝' }, { name: 'elf', type: 'text', val: 'Elf' },
+        { name: 'stocking', type: 'img', val: '🧦' }, { name: 'stocking', type: 'text', val: 'Stocking' },
+        { name: 'bells', type: 'img', val: '🔔' }, { name: 'bells', type: 'text', val: 'Bells' }
+    ];
+
+    const board = document.getElementById('board');
+    const winModal = document.getElementById('winModal');
+    
+    let hasFlippedCard = false;
+    let lockBoard = false;
+    let firstCard, secondCard;
+    let matchesFound = 0;
+    const totalPairs = cardData.length / 2;
+
+    function shuffle(array) {
+        let currentIndex = array.length, randomIndex;
+        while (currentIndex != 0) {
+            randomIndex = Math.floor(Math.random() * currentIndex);
+            currentIndex--;
+            [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+        }
+        return array;
+    }
+
+    function initGame() {
+        let deck = shuffle([...cardData]);
+        deck.forEach(item => {
+            const card = document.createElement('div');
+            card.classList.add('card');
+            card.dataset.name = item.name;
+
+            const inner = document.createElement('div');
+            inner.classList.add('card-inner');
+
+            const front = document.createElement('div');
+            front.classList.add('card-front');
+            front.innerHTML = '❄️';
+
+            const back = document.createElement('div');
+            back.classList.add('card-back');
+            if(item.type === 'img') {
+                back.innerHTML = `<span class="card-content-img">${item.val}</span>`;
+            } else {
+                back.innerHTML = `<span class="card-content-text">${item.val}</span>`;
+            }
+
+            inner.appendChild(front);
+            inner.appendChild(back);
+            card.appendChild(inner);
+            card.addEventListener('click', flipCard);
+            board.appendChild(card);
+        });
+    }
+
+    function flipCard() {
+        if (lockBoard) return;
+        if (this === firstCard) return;
+
+        this.classList.add('flipped');
+
+        if (!hasFlippedCard) {
+            hasFlippedCard = true;
+            firstCard = this;
+            return;
+        }
+        secondCard = this;
+        checkForMatch();
+    }
+
+    function checkForMatch() {
+        let isMatch = firstCard.dataset.name === secondCard.dataset.name;
+        isMatch ? disableCards() : unflipCards();
+    }
+
+    function disableCards() {
+        firstCard.removeEventListener('click', flipCard);
+        secondCard.removeEventListener('click', flipCard);
+        firstCard.classList.add('matched');
+        secondCard.classList.add('matched');
+        resetBoard();
+        
+        matchesFound++;
+        
+        // --- ПРОВЕРКА ПОБЕДЫ ---
+        if (matchesFound === totalPairs) {
+            // 1. Показываем сообщение внутри игры
+            setTimeout(() => {
+                winModal.style.display = 'flex'; 
+            }, 500);
+
+            // 2. Через 1.5 секунды вызываем закрытие у Родителя (quest.html)
+            setTimeout(() => {
+                if (window.parent && typeof window.parent.closeGameModal === 'function') {
+                    window.parent.closeGameModal(true); // true = победа
+                } else {
+                    // Если запустили файл отдельно без quest.html
+                    location.reload(); 
+                }
+            }, 2000);
+        }
+    }
+
+    function unflipCards() {
+        lockBoard = true;
+        setTimeout(() => {
+            firstCard.classList.remove('flipped');
+            secondCard.classList.remove('flipped');
+            resetBoard();
+        }, 1000);
+    }
+
+    function resetBoard() {
+        [hasFlippedCard, lockBoard] = [false, false];
+        [firstCard, secondCard] = [null, null];
+    }
+
+    initGame();
+	// Функция отправки победы
+function sendWinToParent() {
+    // Проверяем, открыта ли игра внутри родительского окна
+    if (window.parent && typeof window.parent.closeGameModal === 'function') {
+        // Вызываем функцию родителя: true означает "победа"
+        window.parent.closeGameModal(true); 
+    } else {
+        alert("Победа! (Игра запущена отдельно от квеста)");
+    }
+}
+</script>
+
+</body>
+</html>

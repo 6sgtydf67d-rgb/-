@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Jumping Samba Bunny!</title>
+    <style>
+        /* --- THEME: Midnight Carnival --- */
+        :root {
+            --bg-color: #1a0b2e;
+            --gold: #ffd700;
+            --teal: #00ced1;
+            --purple: #8e44ad;
+            --text-color: #ffffff;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; touch-action: none; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* --- CANVAS --- */
+        #game-canvas {
+            display: block;
+            background: linear-gradient(to bottom, #2c0e58, #1a0b2e);
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        /* --- HUD --- */
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 24px;
+            font-weight: bold;
+            pointer-events: none; /* Пропускать клики сквозь интерфейс */
+            text-shadow: 2px 2px 0 #000;
+            z-index: 10;
+        }
+
+        .score-box { color: var(--gold); }
+        .time-box { color: var(--teal); }
+
+        /* --- SCREENS --- */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(26, 11, 46, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 20;
+            transition: opacity 0.3s;
+        }
+        
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+
+        h1 { font-size: 3em; color: var(--gold); margin-bottom: 10px; text-shadow: 0 0 20px var(--gold); }
+        h2 { font-size: 2em; color: var(--teal); margin-bottom: 20px; }
+        p { font-size: 1.2em; line-height: 1.5; margin-bottom: 30px; max-width: 500px; }
+        
+        .btn {
+            padding: 15px 50px;
+            font-size: 1.5em;
+            background: linear-gradient(45deg, #ff007f, #ffae00);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 5px 15px rgba(255, 0, 127, 0.4);
+            animation: pulse 1.5s infinite;
+        }
+        
+        .btn:active { transform: scale(0.95); }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .instructions {
+            background: rgba(255,255,255,0.1);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-size: 1em;
+        }
+
+        /* --- FLOATING TEXT ANIMATION --- */
+        .floating-text {
+            position: absolute;
+            font-weight: bold;
+            font-size: 24px;
+            animation: floatUp 1s forwards;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px black;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-50px) scale(1.5); opacity: 0; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- HUD -->
+    <div class="hud" id="hud">
+        <div class="score-box">🎊 <span id="score">0</span></div>
+        <div class="time-box">⏱️ <span id="timer">45</span>s</div>
+    </div>
+
+    <!-- CANVAS -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- INTRO SCREEN -->
+    <div id="intro-screen" class="screen">
+        <h1>Jumping Samba Bunny!</h1>
+        <div class="instructions">
+            <p><strong>Move:</strong> Mouse or Touch<br>
+            <strong>Jump:</strong> Auto-jump on Drums 🥁<br>
+            <strong>Boost:</strong> Click to Double Jump! ✨</p>
+        </div>
+        <p style="color: var(--teal)">"Collect confetti. Let’s dance samba!"</p>
+        <button class="btn" onclick="startGame()">Play!</button>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div id="game-over-screen" class="screen hidden">
+        <h1 id="go-title">Great jump!</h1>
+        <h2 id="go-score">You got 0 confetti</h2>
+        <p id="go-msg">The Carnival needs your samba power!</p>
+        <button class="btn" onclick="startGame()">Play Again</button>
+    </div>
+
+    <script>
+        /* --- SETUP --- */
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Screens
+        const screenIntro = document.getElementById('intro-screen');
+        const screenGameOver = document.getElementById('game-over-screen');
+        const elScore = document.getElementById('score');
+        const elTimer = document.getElementById('timer');
+        
+        // Game State
+        let width, height;
+        let isPlaying = false;
+        let score = 0;
+        let timeLeft = 45;
+        let gameLoopId;
+        let timerInterval;
+
+        // Resize Canvas
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        /* --- GAME OBJECTS --- */
+        const bunny = {
+            x: width / 2,
+            y: height / 2,
+            r: 25,
+            dx: 0,
+            dy: 0,
+            gravity: 0.6,
+            jumpStrength: -15,
+            boostStrength: -12,
+            hasBoost: true,
+            faceRight: true
+        };
+
+        let platforms = [];
+        let items = [];
+        let particles = [];
+        
+        // Mouse/Touch Input
+        let inputX = width / 2;
+
+        /* --- ASSETS (Emojis) --- */
+        const SPRITES = {
+            bunny: "🐰",
+            drum: "🥁",
+            mask: "🎭",
+            feather: "🪶",
+            confetti: "🎊"
+        };
+
+        /* --- INPUT HANDLING --- */
+        function handleInput(x) {
+            inputX = x;
+            // Face direction
+            if (inputX > bunny.x) bunny.faceRight = true;
+            if (inputX < bunny.x) bunny.faceRight = false;
+        }
+
+        window.addEventListener('mousemove', e => handleInput(e.clientX));
+        window.addEventListener('touchmove', e => {
+            e.preventDefault();
+            handleInput(e.touches[0].clientX);
+        }, { passive: false });
+
+        // Click/Tap to BOOST
+        function triggerBoost() {
+            if (isPlaying && bunny.dy > -5) { // Only if not already flying up fast
+                bunny.dy = bunny.boostStrength;
+                spawnParticles(bunny.x, bunny.y + 20, '#fff', 5); // White puff
+                showFloatingText(bunny.x, bunny.y - 30, "Boost!", "#fff");
+            }
+        }
+        window.addEventListener('mousedown', triggerBoost);
+        window.addEventListener('touchstart', triggerBoost);
+
+        /* --- GAME LOGIC --- */
+
+        function startGame() {
+            screenIntro.classList.add('hidden');
+            screenGameOver.classList.add('hidden');
+            
+            // Reset Vars
+            score = 0;
+            timeLeft = 45;
+            isPlaying = true;
+            elScore.innerText = score;
+            elTimer.innerText = timeLeft;
+            
+            // Reset Bunny
+            bunny.x = width / 2;
+            bunny.y = height - 150;
+            bunny.dx = 0;
+            bunny.dy = -10;
+            inputX = width / 2;
+
+            // Generate Initial Platforms
+            platforms = [];
+            items = [];
+            particles = [];
+            let y = height;
+            while (y > 0) {
+                y -= 120; // Gap between platforms
+                createPlatform(y);
+            }
+
+            // Start Loops
+            if (gameLoopId) cancelAnimationFrame(gameLoopId);
+            if (timerInterval) clearInterval(timerInterval);
+            
+            gameLoopId = requestAnimationFrame(update);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                elTimer.innerText = timeLeft;
+                if (timeLeft <= 0) gameOver(true);
+            }, 1000);
+        }
+
+        function createPlatform(y) {
+            const w = 70;
+            const h = 20;
+            const x = Math.random() * (width - w);
+            platforms.push({ x, y, w, h, type: 'drum' });
+
+            // Random Item Spawn (20% chance)
+            if (Math.random() < 0.2) {
+                const typeRand = Math.random();
+                let type = 'confetti';
+                if (typeRand > 0.7) type = 'mask'; // Rare
+                if (typeRand > 0.9) type = 'feather'; // Very Rare
+                
+                items.push({
+                    x: x + w/2,
+                    y: y - 30,
+                    type: type,
+                    taken: false
+                });
+            }
+        }
+
+        function update() {
+            if (!isPlaying) return;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. Physics
+            // Move Bunny towards Input X (Smooth lerp)
+            bunny.x += (inputX - bunny.x) * 0.1;
+            
+            // Gravity
+            bunny.dy += bunny.gravity;
+            bunny.y += bunny.dy;
+
+            // Screen Boundaries (Wrap around)
+            if (bunny.x < -20) bunny.x = width + 20;
+            if (bunny.x > width + 20) bunny.x = -20;
+
+            // 2. Camera Scroll (World moves down when bunny goes up)
+            if (bunny.y < height / 2 && bunny.dy < 0) {
+                const offset = -bunny.dy;
+                bunny.y += offset; // Keep bunny in place visualy
+                
+                // Move world
+                platforms.forEach(p => p.y += offset);
+                items.forEach(i => i.y += offset);
+                particles.forEach(p => p.y += offset);
+
+                // Remove old platforms & Create new
+                platforms = platforms.filter(p => p.y < height);
+                items = items.filter(i => i.y < height);
+                
+                // Spawn new at top
+                if (platforms.length > 0 && platforms[platforms.length - 1].y > 120) {
+                     createPlatform(-20);
+                } else if (platforms.length === 0) {
+                    createPlatform(-20);
+                }
+            }
+
+            // 3. Collision Detection
+            // Platforms (Only if falling down)
+            if (bunny.dy > 0) { 
+                platforms.forEach(p => {
+                    if (
+                        bunny.x + 10 > p.x && 
+                        bunny.x - 10 < p.x + p.w &&
+                        bunny.y + bunny.r > p.y &&
+                        bunny.y + bunny.r < p.y + p.h + 10 // Margin
+                    ) {
+                        // Bounce!
+                        bunny.dy = bunny.jumpStrength;
+                        spawnParticles(bunny.x, bunny.y + 25, '#ffd700', 8);
+                        // Sound effect could go here
+                    }
+                });
+            }
+
+            // Items
+            items.forEach(item => {
+                if (!item.taken) {
+                    const dx = bunny.x - item.x;
+                    const dy = bunny.y - item.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    
+                    if (dist < 40) {
+                        collectItem(item);
+                    }
+                }
+            });
+
+            // Fall Death
+            if (bunny.y > height + 50) {
+                gameOver(false);
+            }
+
+            // 4. Drawing
+            drawPlatforms();
+            drawItems();
+            drawBunny();
+            drawParticles();
+
+            gameLoopId = requestAnimationFrame(update);
+        }
+
+        /* --- RENDERING --- */
+        function drawBunny() {
+            ctx.font = "50px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            
+            ctx.save();
+            ctx.translate(bunny.x, bunny.y);
+            if (!bunny.faceRight) ctx.scale(-1, 1); // Flip sprite
+            ctx.fillText(SPRITES.bunny, 0, 0);
+            ctx.restore();
+        }
+
+        function drawPlatforms() {
+            ctx.font = "40px Arial";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "top";
+            platforms.forEach(p => {
+                // Drawing 2 drums to make a wider platform or just one stretched?
+                // Emojis are hard to stretch. Let's just draw one centered or 2 side-by-side
+                ctx.fillText(SPRITES.drum, p.x, p.y);
+                // Draw a hit box line for debugging/visual clarity (optional)
+                // ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                // ctx.fillRect(p.x, p.y, p.w, p.h);
+            });
+        }
+
+        function drawItems() {
+            items.forEach(i => {
+                if (i.taken) return;
+                ctx.font = "30px Arial";
+                ctx.textAlign = "center";
+                
+                let char = SPRITES.confetti;
+                if (i.type === 'mask') char = SPRITES.mask;
+                if (i.type === 'feather') char = SPRITES.feather;
+
+                // Bobbing animation
+                const bob = Math.sin(Date.now() / 200) * 5;
+                ctx.fillText(char, i.x, i.y + bob);
+            });
+        }
+
+        function drawParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.05;
+                
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        /* --- GAMEPLAY ACTIONS --- */
+        function collectItem(item) {
+            item.taken = true;
+            
+            if (item.type === 'confetti') {
+                score += 10;
+                elScore.innerText = score;
+                showFloatingText(item.x, item.y, "+10", "#ffd700");
+                spawnParticles(item.x, item.y, '#00ced1', 10);
+            }
+            else if (item.type === 'mask') {
+                bunny.dy = -25; // Super Jump
+                showFloatingText(item.x, item.y, "Super Jump!", "#ff007f");
+                spawnParticles(item.x, item.y, '#ff007f', 15);
+            }
+            else if (item.type === 'feather') {
+                bunny.dy = -10; // Small bump
+                // Logic: Feather could slow gravity? For now just points + small jump
+                score += 20;
+                elScore.innerText = score;
+                showFloatingText(item.x, item.y, "+20", "#ffffff");
+            }
+        }
+
+        function gameOver(timeUp) {
+            isPlaying = false;
+            clearInterval(timerInterval);
+            cancelAnimationFrame(gameLoopId);
+
+            screenGameOver.classList.remove('hidden');
+            
+            const title = document.getElementById('go-title');
+            const scoreTxt = document.getElementById('go-score');
+            const msg = document.getElementById('go-msg');
+
+            scoreTxt.innerText = `You got ${score} confetti!`;
+
+            if (timeUp) {
+                title.innerText = "Time's Up! ⏱️";
+                title.style.color = "var(--teal)";
+                msg.innerText = "The Carnival music is loud thanks to you!";
+            } else {
+                title.innerText = "Oops! Fell down!";
+                title.style.color = "#e74c3c";
+                msg.innerText = "Try again! The Carnival needs your samba power!";
+            }
+
+            // Optional: Send "Play Clicked" event just to log activity
+            if (window.parent) {
+                // Not a completion task, just fun, but we can signal
+                window.parent.postMessage('GAME_PLAYED', '*');
+            }
+        }
+
+        /* --- UTILS --- */
+        function spawnParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 5,
+                    vy: (Math.random() - 0.5) * 5,
+                    life: 1,
+                    color: color,
+                    size: Math.random() * 5 + 2
+                });
+            }
+        }
+
+        function showFloatingText(x, y, text, color) {
+            const el = document.createElement('div');
+            el.innerText = text;
+            el.classList.add('floating-text');
+            el.style.left = x + 'px';
+            el.style.top = y + 'px';
+            el.style.color = color;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 1000);
+        }
+
+    </script>
+</body>
+</html>
