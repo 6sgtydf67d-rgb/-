@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ЯзыкоЗайка: Карнавальный Квест</title>
+    <style>
+        /* --- ДИЗАЙН (Theme: Midnight Carnival) --- */
+        :root {
+            --bg-color: #1a0b2e;       
+            --menu-bg: rgba(43, 22, 84, 0.95); 
+            --gold: #ffd700;           
+            --teal: #00ced1;           
+            --text-color: #ffffff;
+            --btn-base: rgba(255, 255, 255, 0.08);
+            --btn-hover-bg: #00ced1;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body, html {
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow: hidden;
+            user-select: none; /* Чтобы текст на кнопках не выделялся при кликах */
+        }
+
+        /* --- ЭКРАНЫ --- */
+        #game-screen, .ending-screen {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            position: absolute;
+            top: 0;
+            left: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .hidden {
+            display: none !important;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* --- САЙДБАР (Меню) --- */
+        .sidebar {
+            width: 300px; /* Чуть шире для удобства */
+            background: var(--menu-bg);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            padding: 30px 20px;
+            border-right: 2px solid var(--gold);
+            box-shadow: 5px 0 25px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+
+        .logo {
+            font-size: 20px;
+            font-weight: 800;
+            text-align: center;
+            margin-bottom: 30px;
+            color: var(--gold);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.4);
+            line-height: 1.4;
+        }
+
+        .menu-nav {
+            display: flex;
+            flex-direction: column;
+            gap: 12px; /* Равные отступы между кнопками */
+        }
+
+        /* Единый стиль кнопок */
+        .menu-btn {
+            width: 100%;
+            height: 60px; /* Фиксированная высота для аккуратности */
+            background: var(--btn-base);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: white;
+            padding: 0 20px;
+            cursor: pointer;
+            border-radius: 10px;
+            font-size: 15px;
+            transition: all 0.2s ease;
+            text-align: left;
+            display: flex;
+            align-items: center; /* Центрирование текста по вертикали */
+            position: relative;
+            overflow: hidden;
+        }
+
+        .menu-btn:hover:not(:disabled) {
+            background: var(--btn-hover-bg);
+            border-color: var(--btn-hover-bg);
+            color: #000;
+            font-weight: bold;
+            transform: translateX(5px);
+            box-shadow: 0 0 15px rgba(0, 206, 209, 0.4);
+        }
+
+        .menu-btn:disabled {
+            background: rgba(0,0,0,0.4);
+            color: #777;
+            border-color: transparent;
+            cursor: default;
+        }
+
+        /* Галочка выполненного задания */
+        .menu-btn.completed::after {
+            content: '✓';
+            position: absolute;
+            right: 20px;
+            font-size: 20px;
+            color: var(--gold);
+            font-weight: bold;
+        }
+
+        /* Кнопка выхода отличается */
+        #btn-leave {
+            margin-top: auto; /* Прижать к низу */
+            background: linear-gradient(45deg, #e74c3c, #c0392b);
+            border: none;
+            justify-content: center; /* Текст по центру */
+            font-weight: bold;
+            height: 50px;
+        }
+        #btn-leave:hover {
+            transform: scale(1.02);
+            box-shadow: 0 0 20px rgba(231, 76, 60, 0.4);
+            color: white;
+        }
+
+        /* --- ЦЕНТРАЛЬНАЯ СЦЕНА --- */
+        .main-stage {
+            flex-grow: 1;
+            position: relative;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .stage-bg {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            filter: brightness(0.85); /* Чуть темнее, чтобы интерфейс выделялся */
+        }
+
+        /* Оверлеи (картинки-подсказки) */
+        .overlay-preview {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 55%;
+            max-width: 500px;
+            border: 4px solid var(--gold);
+            border-radius: 15px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.9);
+            z-index: 5;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        .overlay-preview.active {
+            opacity: 1;
+            transform: translate(-50%, -55%); /* Небольшое всплытие */
+        }
+
+        /* --- МОДАЛЬНОЕ ОКНО --- */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-box {
+            width: 85%;
+            height: 85%;
+            background: #fff;
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 40px var(--gold);
+        }
+
+        .close-modal {
+            position: absolute;
+            top: 10px;
+            right: 20px;
+            font-size: 35px;
+            color: #333;
+            cursor: pointer;
+            z-index: 10;
+            font-weight: bold;
+            transition: color 0.2s;
+        }
+        .close-modal:hover { color: #e74c3c; }
+
+        iframe { width: 100%; height: 100%; border: none; }
+
+        /* --- ФИНАЛЬНЫЕ ЭКРАНЫ --- */
+        .ending-screen {
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .ending-content {
+            background: rgba(20, 10, 40, 0.9);
+            padding: 50px;
+            border-radius: 20px;
+            border: 2px solid var(--gold);
+            max-width: 700px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+        }
+
+        .ending-content h1 { font-size: 2.8em; margin-bottom: 20px; color: var(--gold); }
+        .ending-content p { font-size: 1.3em; line-height: 1.6; margin-bottom: 30px; }
+        
+        .restart-btn {
+            padding: 12px 35px;
+            font-size: 1.1em;
+            background: var(--gold);
+            color: #2c0e58;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        .restart-btn:hover { transform: scale(1.1); }
+
+        /* Фоны концовок */
+        #ending-good { background: linear-gradient(135deg, #11998e, #38ef7d); }
+        #ending-middle { background: linear-gradient(135deg, #f12711, #f5af19); }
+        #ending-bad { background: linear-gradient(135deg, #232526, #414345); }
+
+        /* Debug panel */
+        .debug-panel { position: absolute; bottom: 5px; left: 5px; opacity: 0.2; font-size: 10px; }
+        .debug-panel:hover { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <!-- === ЭКРАН ИГРЫ === -->
+    <div id="game-screen">
+        <aside class="sidebar">
+            <div class="logo">🎭 Новогодний<br>Карнавал</div>
+            
+            <nav class="menu-nav">
+                <!-- 1. Ритм Самбы -->
+                <button id="btn-samba" class="menu-btn">
+                    💃 Поймать ритм Самбы
+                </button>
+                
+                <!-- 2. Пары -->
+                <button id="btn-pairs" class="menu-btn">
+                    🧩 Собрать все пары
+                </button>
+                
+                <!-- 3. Маска -->
+                <button id="btn-mask" class="menu-btn">
+                    🎭 Составить слова
+                </button>
+                
+                <!-- 4. Поиграть -->
+                <button id="btn-play" class="menu-btn">
+                    🎮 Поиграть
+                </button>
+            </nav>
+
+            <button id="btn-leave" class="menu-btn">
+                🏃 Покинуть площадку
+            </button>
+        </aside>
+
+        <main class="main-stage">
+            <!-- ВАЖНО: Ваша обложка -->
+            <img src="cover.png" 
+                 onerror="./cover.png" 
+                 alt="Карнавальная Площадка" 
+                 class="stage-bg">
+
+            <!-- Оверлеи для 3-х заданий -->
+            <img id="overlay-samba" class="overlay-preview" src="./samba.png" alt="Самба">
+            <img id="overlay-pairs" class="overlay-preview" src="./memory.png" alt="Пары">
+            <img id="overlay-mask" class="overlay-preview" src="./words.png" alt="Маска">
+        </main>
+    </div>
+
+    <!-- === МОДАЛЬНОЕ ОКНО === -->
+    <div id="game-modal" class="modal hidden">
+        <div class="modal-box">
+            <span class="close-modal">&times;</span>
+            <iframe id="task-frame" src=""></iframe>
+        </div>
+    </div>
+
+    <!-- === КОНЦОВКИ === -->
+    
+    <!-- Хорошая -->
+    <div id="ending-good" class="ending-screen hidden">
+        <div class="ending-content">
+            <h1>🎉 Грандиозный Успех!</h1>
+            <p>Невероятно! Ты поймал ритм, нашел всех друзей и создал лучшую маску! Парад Новогодних Огней открывается в твою честь!»</p>
+            <button class="restart-btn" onclick="resetGame()">На бис!</button>
+        </div>
+    </div>
+
+    <!-- Средняя -->
+    <div id="ending-middle" class="ending-screen hidden">
+        <div class="ending-content">
+            <h1>😐 Неплохое начало</h1>
+            <p>Ты выполнил часть заданий, но для главного шествия нужно завершить всё: и танцы, и маски, и пары. Потренируйся еще!</p>
+            <button class="restart-btn" onclick="resetGame()">Попробовать снова</button>
+        </div>
+    </div>
+
+    <!-- Плохая -->
+    <div id="ending-bad" class="ending-screen hidden">
+        <div class="ending-content">
+            <h1>🚫 Парад ждёт героев</h1>
+            <p>ЯзыкоЗайка, карнавал не терпит лени! Ты не выполнил ни одного задания. Возвращайся, когда будешь готов трудиться!</p>
+            <button class="restart-btn" onclick="resetGame()">Начать обучение</button>
+        </div>
+    </div>
+
+    <script>
+        /* --- ССЫЛКИ НА ЗАДАНИЯ --- */
+        // TODO: Вставьте сюда ваши ссылки на LearningApps или Wordwall
+        const LINKS = {
+            samba: 'game1.html', 
+            pairs: 'game2.html',
+            mask:  'game3.html',
+            play:  'game4.html'
+        };
+
+        /* --- СОСТОЯНИЕ --- */
+        const defaultState = {
+            sambaDone: false,
+            pairsDone: false,
+            maskDone: false,
+            attempted: false // Флаг, что игрок хотя бы пытался что-то открыть
+        };
+
+        let state = JSON.parse(localStorage.getItem('carnivalStateV2')) || defaultState;
+
+        // Элементы
+        const els = {
+            gameScreen: document.getElementById('game-screen'),
+            modal: document.getElementById('game-modal'),
+            iframe: document.getElementById('task-frame'),
+            closeModal: document.querySelector('.close-modal'),
+            
+            btnSamba: document.getElementById('btn-samba'),
+            btnPairs: document.getElementById('btn-pairs'),
+            btnMask:  document.getElementById('btn-mask'),
+            btnPlay:  document.getElementById('btn-play'),
+            btnLeave: document.getElementById('btn-leave'),
+            
+            ovSamba: document.getElementById('overlay-samba'),
+            ovPairs: document.getElementById('overlay-pairs'),
+            ovMask:  document.getElementById('overlay-mask')
+        };
+
+        function init() {
+            updateUI();
+            bindEvents();
+        }
+
+        // Обновление кнопок (галочки и блокировка)
+        function updateUI() {
+            updateBtn(els.btnSamba, state.sambaDone, "✅ Ритм пойман");
+            updateBtn(els.btnPairs, state.pairsDone, "✅ Пары собраны");
+            updateBtn(els.btnMask, state.maskDone, "✅ Маска готова");
+        }
+
+        function updateBtn(btn, isDone, doneText) {
+            if (isDone) {
+                btn.classList.add('completed');
+                btn.disabled = true;
+                btn.innerText = doneText;
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem('carnivalStateV2', JSON.stringify(state));
+            updateUI();
+        }
+
+        function bindEvents() {
+            // Вспомогательная функция для навешивания событий
+            const attach = (btn, overlay, link, type) => {
+                btn.addEventListener('mouseenter', () => { if(!btn.disabled) overlay.classList.add('active'); });
+                btn.addEventListener('mouseleave', () => overlay.classList.remove('active'));
+                btn.addEventListener('click', () => {
+                    state.attempted = true;
+                    saveState();
+                    openTask(link);
+                });
+            };
+
+            attach(els.btnSamba, els.ovSamba, LINKS.samba, 'samba');
+            attach(els.btnPairs, els.ovPairs, LINKS.pairs, 'pairs');
+            attach(els.btnMask,  els.ovMask,  LINKS.mask,  'mask');
+
+            // Кнопка "Поиграть" (без оверлея)
+            els.btnPlay.addEventListener('click', () => {
+                openTask(LINKS.play);
+            });
+
+            els.closeModal.addEventListener('click', closeModal);
+            els.btnLeave.addEventListener('click', checkEnding);
+
+            // Слушаем сообщения об успехе от iframe
+            window.addEventListener('message', (event) => {
+                // Если игра отправляет postMessage
+                if (event.data === 'SAMBA_SUCCESS') {
+                    state.sambaDone = true;
+                    alert("Ритм Самбы пойман!");
+                    closeModal();
+                }
+                if (event.data === 'PAIRS_SUCCESS') {
+                    state.pairsDone = true;
+                    alert("Все пары найдены!");
+                    closeModal();
+                }
+                if (event.data === 'MASK_SUCCESS') {
+                    state.maskDone = true;
+                    alert("Великолепная маска!");
+                    closeModal();
+                }
+                saveState();
+            });
+        }
+
+        function openTask(url) {
+            els.iframe.src = url;
+            els.modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            els.modal.classList.add('hidden');
+            els.iframe.src = '';
+        }
+
+        function checkEnding() {
+            els.gameScreen.classList.add('hidden');
+            
+            // Логика: Хорошая = Все 3 выполнены
+            const allDone = state.sambaDone && state.pairsDone && state.maskDone;
+            // Логика: Средняя = Хоть что-то пытался или выполнил не всё
+            const somethingDone = state.sambaDone || state.pairsDone || state.maskDone || state.attempted;
+
+            if (allDone) {
+                document.getElementById('ending-good').classList.remove('hidden');
+            } else if (somethingDone) {
+                document.getElementById('ending-middle').classList.remove('hidden');
+            } else {
+                document.getElementById('ending-bad').classList.remove('hidden');
+            }
+        }
+
+        // --- DEBUG TOOLS ---
+        window.simulateWin = function(type) {
+            if(type === 'samba') state.sambaDone = true;
+            if(type === 'pairs') state.pairsDone = true;
+            if(type === 'mask') state.maskDone = true;
+            saveState();
+        };
+
+        window.resetGame = function() {
+            localStorage.removeItem('carnivalStateV2');
+            location.reload();
+        };
+
+        init();
+    </script>
+</body>
+</html>
